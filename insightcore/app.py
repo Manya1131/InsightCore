@@ -11,6 +11,31 @@ from agents.competitor_agent import CompetitorActivityAgent
 from agents.strategy_agent import StrategyGeneratorAgent
 from db.mongo_client import db
 
+
+def is_meaningful_query(q: str) -> bool:
+    """Simple heuristic to detect gibberish inputs.
+    Returns False for very short or non-meaningful strings (e.g., "fsncjscn").
+    """
+    if not q:
+        return False
+    s = q.strip()
+    # allowlist for known short brand names (lowercase)
+    ALLOWED_SHORT_BRANDS = {"3m", "hp", "lg", "kfc", "kia", "ibm", "bmw", "axa", "pwc"}
+    if s.lower() in ALLOWED_SHORT_BRANDS:
+        return True
+    # require some alphabetic characters
+    letters = [c for c in s.lower() if c.isalpha()]
+    if len(letters) < 3:
+        return False
+    vowels = sum(1 for c in letters if c in "aeiou")
+    # too few vowels likely gibberish
+    if vowels / max(1, len(letters)) < 0.2:
+        return False
+    # single-word very short alpha-only inputs are likely invalid (but allow longer single words)
+    if len(s.split()) == 1 and len(letters) < 4:
+        return False
+    return True
+
 # ---------------- CONFIG ---------------- #
 st.set_page_config(
     page_title="InsightCore",
@@ -95,21 +120,26 @@ with right:
     run = st.button("🚀 Analyze Market", use_container_width=True)
 
     if run and query.strip():
-        st.session_state.current_query = query.lower()
-        st.session_state.run_triggered = True
+        # Validate input to avoid running agents on gibberish
+        if not is_meaningful_query(query):
+            st.warning(f"No results found for '{query}'. Please enter a valid brand, product or phrase.")
+            st.session_state.run_triggered = False
+            st.session_state.current_query = ""
+        else:
+            st.session_state.current_query = query.lower()
+            st.session_state.run_triggered = True
 
-        with st.spinner("Running AI agents..."):
-            DataCollectorAgent().run(query=query)
-            SentimentAgent().run(query=query)
-            TrendAgent().run(query=query)
-            CompetitorActivityAgent().run(query=query)
-            StrategyGeneratorAgent().run(query=query)
+            with st.spinner("Running AI agents..."):
+                DataCollectorAgent().run(query=query)
+                SentimentAgent().run(query=query)
+                TrendAgent().run(query=query)
+                CompetitorActivityAgent().run(query=query)
+                StrategyGeneratorAgent().run(query=query)
 
-        st.success("Analysis completed 🎉")
+            st.success("Analysis completed 🎉")
 
     st.markdown("</div>", unsafe_allow_html=True)
 
-# ---------------- METRICS ---------------- #
 # ---------------- METRICS ---------------- #
 if st.session_state.run_triggered:
     q = st.session_state.current_query

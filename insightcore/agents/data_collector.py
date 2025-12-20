@@ -30,6 +30,26 @@ class DataCollectorAgent:
         """Create a SHA-256 hash (for duplicate checking)."""
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
+    def _is_valid_query(self, query: str) -> bool:
+        """Basic validation to avoid running collection on gibberish inputs."""
+        if not query:
+            return False
+        s = query.strip()
+        # allowlist for known short brand names (lowercase)
+        ALLOWED_SHORT_BRANDS = {"3m", "hp", "lg", "kfc", "kia", "ibm", "bmw", "axa", "pwc"}
+        if s.lower() in ALLOWED_SHORT_BRANDS:
+            return True
+
+        letters = [c for c in s.lower() if c.isalpha()]
+        if len(letters) < 3:
+            return False
+        vowels = sum(1 for c in letters if c in "aeiou")
+        if vowels / max(1, len(letters)) < 0.2:
+            return False
+        if len(s.split()) == 1 and len(letters) < 4:
+            return False
+        return True
+
     # ------------------- Competitor Detection ------------------- #
     def detect_competitors(self, brand: str, max_competitors: int = 5):
         """
@@ -122,6 +142,11 @@ class DataCollectorAgent:
         items = []
 
         if not query:
+            return []
+
+        # guard against gibberish inputs
+        if not self._is_valid_query(query):
+            print(f"[DataCollectorAgent] Invalid or no-results query '{query}'. Skipping collection.")
             return []
 
         query_clean = query.lower().strip()
